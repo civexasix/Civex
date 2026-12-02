@@ -16,7 +16,7 @@ USE civex;
 -- Clientes (organizaciones a las que CIVEX presta servicio)
 CREATE TABLE clientes (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  nombre      VARCHAR(120) NOT NULL,
+  nombre      VARCHAR(120) NOT NULL UNIQUE,
   descripcion TEXT NULL,
   estado      ENUM('activo','inactivo') NOT NULL DEFAULT 'activo',
   creado_en   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -30,15 +30,22 @@ CREATE TABLE usuarios (
   apellido         VARCHAR(120) NOT NULL,
   email          VARCHAR(160) NOT NULL UNIQUE,
   password_hash  VARCHAR(255) NOT NULL,          -- password_hash() de PHP, nunca en claro
-  rol            ENUM('admin_civex','cliente') NOT NULL DEFAULT 'cliente',
+  rol ENUM(
+  'admin_civex',
+  'tecnico_civex',
+  'responsable_cliente',
+  'usuario_cliente'
+) NOT NULL DEFAULT 'usuario_cliente',
   activo         TINYINT(1) NOT NULL DEFAULT 1,
   creado_en      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ultimo_acceso  DATETIME NULL,
   CONSTRAINT chk_usuario_rol_cliente CHECK (
-    (rol = 'admin_civex' AND cliente_id IS NULL)
-    OR
-    (rol = 'cliente' AND cliente_id IS NOT NULL)),
-  CONSTRAINT fk_usuarios_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+  (rol IN ('admin_civex', 'tecnico_civex') AND cliente_id IS NULL)
+  OR
+  (rol IN ('responsable_cliente', 'usuario_cliente') AND cliente_id IS NOT NULL)
+  ),
+  CONSTRAINT fk_usuarios_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id) 
+	ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 
@@ -47,16 +54,18 @@ CREATE TABLE usuarios (
 CREATE TABLE maquinas (
   id                    INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   cliente_id            INT UNSIGNED NOT NULL,
-  nombre                VARCHAR(60) NOT NULL UNIQUE,
+  nombre                VARCHAR(60) NOT NULL,
   ip_principal          VARCHAR(45) NOT NULL,
   ip_secundaria         VARCHAR(45) NULL,
   sistema_operativo     VARCHAR(60) NOT NULL,
   tipo                  ENUM('host','vm','lxc') NOT NULL DEFAULT 'vm',
   red                   VARCHAR(40) NULL,
   funcion               VARCHAR(120) NULL,
-  estado                ENUM('encendida','apagada','desconectada') NOT NULL DEFAULT 'encendida',
+  estado                ENUM('encendida','apagada','desconectada') NOT NULL DEFAULT 'desconectada',
   ultima_actualizacion  DATETIME NULL,
   CONSTRAINT fk_maquinas_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+  	ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT uq_maquina_cliente_nombre UNIQUE (cliente_id, nombre)
 ) ENGINE=InnoDB;
 
 -- Estado de los servicios (DNS, web, MariaDB, Wazuh, Prometheus...)
@@ -64,14 +73,15 @@ CREATE TABLE servicios (
   id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   maquina_id          INT UNSIGNED NOT NULL,
   nombre              VARCHAR(60) NOT NULL,
-  estado              ENUM('disponible','degradado','caido') NOT NULL DEFAULT 'disponible',
+  estado              ENUM('disponible','degradado','caido') NOT NULL DEFAULT 'degradado',
   ultima_comprobacion DATETIME NULL,
   UNIQUE KEY uq_servicio (maquina_id, nombre),
-  CONSTRAINT fk_servicios_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id) ON DELETE CASCADE
+  CONSTRAINT fk_servicios_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+	ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Últimas métricas: UNA fila por máquina (se sobrescribe cada vez)
-CREATE TABLE metricas_actuales (
+CREATE TABLE metricas_actuales ( -- vamos por aqui con la correccion
   maquina_id         INT UNSIGNED PRIMARY KEY,
   cpu_pct            DECIMAL(5,2) NOT NULL,
   ram_usada_mb       INT UNSIGNED NOT NULL,
