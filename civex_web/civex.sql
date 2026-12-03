@@ -81,12 +81,12 @@ CREATE TABLE servicios (
 ) ENGINE=InnoDB;
 
 -- Últimas métricas: UNA fila por máquina (se sobrescribe cada vez)
-CREATE TABLE metricas_actuales ( -- vamos por aqui con la correccion
+CREATE TABLE metricas_actuales (
   maquina_id         INT UNSIGNED PRIMARY KEY,
-  cpu_pct            DECIMAL(5,2) NOT NULL,
+  cpu_pct DECIMAL(5,2) NOT NULL CHECK (cpu_pct >= 0 AND cpu_pct <= 100),
   ram_usada_mb       INT UNSIGNED NOT NULL,
   ram_total_mb       INT UNSIGNED NOT NULL,
-  disco_pct          DECIMAL(5,2) NOT NULL,
+  disco_pct          DECIMAL(5,2) NOT NULL CHECK (disco_pct >= 0 AND disco_pct <= 100),
   red_entrada_bytes  BIGINT UNSIGNED NOT NULL DEFAULT 0,
   red_salida_bytes   BIGINT UNSIGNED NOT NULL DEFAULT 0,
   uptime_seg         BIGINT UNSIGNED NULL,
