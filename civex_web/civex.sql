@@ -84,14 +84,15 @@ CREATE TABLE servicios (
 CREATE TABLE metricas_actuales (
   maquina_id         INT UNSIGNED PRIMARY KEY,
   cpu_pct DECIMAL(5,2) NOT NULL CHECK (cpu_pct >= 0 AND cpu_pct <= 100),
-  ram_usada_mb       INT UNSIGNED NOT NULL,
-  ram_total_mb       INT UNSIGNED NOT NULL,
+  ram_usada_mb       INT UNSIGNED NOT NULL CHECK (ram_pct >= 0 AND ram_pct <= 100),
+  ram_total_mb       INT UNSIGNED NOT NULL CHECK (ram_usada_mb <= ram_total_mb),
   disco_pct          DECIMAL(5,2) NOT NULL CHECK (disco_pct >= 0 AND disco_pct <= 100),
   red_entrada_bytes  BIGINT UNSIGNED NOT NULL DEFAULT 0,
   red_salida_bytes   BIGINT UNSIGNED NOT NULL DEFAULT 0,
   uptime_seg         BIGINT UNSIGNED NULL,
   actualizado_en     DATETIME NOT NULL,
-  CONSTRAINT fk_metact_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id) ON DELETE CASCADE
+  CONSTRAINT fk_metact_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+	ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Histórico RESUMIDO (para las gráficas de líneas). No guardar cada muestra de Prometheus
@@ -99,18 +100,25 @@ CREATE TABLE metricas_historico (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   maquina_id  INT UNSIGNED NOT NULL,
   fecha       DATETIME NOT NULL,
-  cpu_pct     DECIMAL(5,2) NOT NULL,
-  ram_pct     DECIMAL(5,2) NOT NULL,
-  disco_pct   DECIMAL(5,2) NOT NULL,
+  cpu_pct     DECIMAL(5,2) NOT NULL CHECK (cpu_pct >= 0 AND cpu_pct <= 100),
+  ram_pct     DECIMAL(5,2) NOT NULL CHECK (ram_pct >= 0 AND ram_pct <= 100),
+  disco_pct   DECIMAL(5,2) NOT NULL CHECK (disco_pct >= 0 AND disco_pct <= 100),
   KEY idx_hist_maquina_fecha (maquina_id, fecha),
-  CONSTRAINT fk_hist_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id) ON DELETE CASCADE
+  CONSTRAINT fk_hist_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+	ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Alertas de seguridad (Wazuh y Suricata): son EVENTOS detectados
 CREATE TABLE alertas (
   id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   maquina_id       INT UNSIGNED NOT NULL,
-  origen           ENUM('wazuh','suricata') NOT NULL,
+  origen ENUM(
+    'wazuh',
+    'suricata',
+    'prometheus',
+    'grafana',
+    'kea'
+    ) NOT NULL,
   regla_id         VARCHAR(40) NULL,
   tipo             VARCHAR(60) NULL,
   descripcion      VARCHAR(255) NOT NULL,
