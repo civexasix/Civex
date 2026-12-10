@@ -129,19 +129,26 @@ CREATE TABLE alertas (
   puerto_destino   INT UNSIGNED NULL,
   fecha            DATETIME NOT NULL,
   estado           ENUM('nueva','investigando','resuelta') NOT NULL DEFAULT 'nueva',
+  KEY idx_hist_maquina_fecha (maquina_id, fecha),
   KEY idx_alertas_estado (estado),
   KEY idx_alertas_fecha (fecha),
   CONSTRAINT fk_alertas_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+  ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Escaneos realizados desde Kali u otras herramientas
 CREATE TABLE escaneos (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  usuario_id  INT UNSIGNED NULL,
   herramienta VARCHAR(60) NOT NULL,
   objetivo    VARCHAR(120) NOT NULL,
   maquina_id  INT UNSIGNED NULL,
   fecha       DATETIME NOT NULL,
   resumen     TEXT NULL,
+  KEY idx_escaneos_maquina_fecha (maquina_id, fecha),
+  CONSTRAINT fk_escaneos_usuario
+  FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+  ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT fk_escaneos_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
@@ -161,9 +168,17 @@ CREATE TABLE vulnerabilidades (
   detectada_en    DATETIME NOT NULL,
   verificada_en   DATETIME NULL,                       -- fecha de la nueva comprobación
   KEY idx_vuln_estado (estado),
-  CONSTRAINT fk_vuln_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id),
+  KEY idx_vuln_maquina_estado (maquina_id, estado),
+  CONSTRAINT fk_vuln_maquina
+  FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+  ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT fk_vuln_escaneo FOREIGN KEY (escaneo_id) REFERENCES escaneos(id) ON DELETE SET NULL,
-  CONSTRAINT fk_vuln_alerta  FOREIGN KEY (alerta_id)  REFERENCES alertas(id)  ON DELETE SET NULL
+  CONSTRAINT fk_vuln_alerta  FOREIGN KEY (alerta_id)  REFERENCES alertas(id)  ON DELETE SET NULL,
+  CONSTRAINT chk_vuln_verificacion CHECK (
+  (estado = 'verificada' AND verificada_en IS NOT NULL)
+  OR
+  (estado <> 'verificada' AND verificada_en IS NULL)
+),
 ) ENGINE=InnoDB;
 
 -- Incidencias: seguimiento de problemas
@@ -179,8 +194,15 @@ CREATE TABLE incidencias (
   vulnerabilidad_id INT UNSIGNED NULL,
   creada_en         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   cerrada_en        DATETIME NULL,
+  KEY idx_inc_maquina_estado (maquina_id, estado),
+  KEY idx_inc_creada (creada_en),
+  CONSTRAINT chk_inc_cierre CHECK (
+  (estado = 'cerrada' AND cerrada_en IS NOT NULL)
+  OR
+  (estado <> 'cerrada' AND cerrada_en IS NULL)),
   CONSTRAINT fk_inc_maquina
-  FOREIGN KEY (maquina_id) REFERENCES maquinas(id),
+  FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+  ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT fk_inc_resp FOREIGN KEY (responsable_id)    REFERENCES usuarios(id)         ON DELETE SET NULL,
   CONSTRAINT fk_inc_ale  FOREIGN KEY (alerta_id)         REFERENCES alertas(id)          ON DELETE SET NULL,
   CONSTRAINT fk_inc_vul  FOREIGN KEY (vulnerabilidad_id) REFERENCES vulnerabilidades(id) ON DELETE SET NULL
@@ -196,7 +218,8 @@ CREATE TABLE backups (
   ubicacion                VARCHAR(160) NULL,
   prueba_restauracion_en   DATETIME NULL,
   KEY idx_backups_fecha (fecha),
-  CONSTRAINT fk_backups_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id)
+  KEY idx_backups_maquina_fecha (maquina_id, fecha),
+  CONSTRAINT fk_backups_maquina FOREIGN KEY (maquina_id) REFERENCES maquinas(id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Informes de auditoría
@@ -208,7 +231,8 @@ CREATE TABLE informes (
   fecha       DATE NOT NULL,
   archivo     VARCHAR(255) NULL,
   estado      ENUM('borrador','publicado') NOT NULL DEFAULT 'borrador',
-  CONSTRAINT fk_informes_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+  KEY idx_informes_cliente_fecha (cliente_id, fecha),
+  CONSTRAINT fk_informes_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Registro de acciones en la plataforma
@@ -220,6 +244,8 @@ CREATE TABLE registro_auditoria (
   recurso_id   INT UNSIGNED NULL,
   ip           VARCHAR(45) NULL,
   fecha        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_audit_fecha (fecha),
+  KEY idx_audit_recurso (recurso, recurso_id),
   CONSTRAINT fk_audit_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
